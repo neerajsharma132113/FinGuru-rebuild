@@ -140,3 +140,14 @@ def count_users():
     row = conn.execute("SELECT COUNT(*) AS total FROM users").fetchone()
     conn.close()
     return row["total"]
+
+def replace_transactions(user_id, rows):
+    # Delete and insert in one commit, so the data is never half written
+    conn = get_connection()
+    conn.execute("DELETE FROM transactions WHERE user_id = ?", (user_id,))
+    conn.executemany(
+        "INSERT INTO transactions (user_id, date, category, kind, amount_paise) VALUES (?, ?, ?, ?, ?)",
+        [(user_id, date, category, kind, round(amount * 100)) for date, category, kind, amount in rows],
+    )
+    conn.commit()
+    conn.close()
