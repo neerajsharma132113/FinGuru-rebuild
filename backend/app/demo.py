@@ -1,39 +1,41 @@
-from fastapi.testclient import TestClient
-import pytest
+import datetime
+import secrets
 
-from app import database, security
-from app.main import app
+from app.database import create_user, get_user_by_email, replace_transactions
+from app.security import hash_password
 
-client = TestClient(app)
+# No dot after "@", so /register rejects it and nobody can claim this account
+DEMO_EMAIL = "demo@local"
 
-
-@pytest.fixture(autouse=True)
-def use_temp_db(tmp_path, monkeypatch):
-    monkeypatch.setattr(database, "DB_FILE", str(tmp_path / "test.db"))
-    monkeypatch.setattr(security, "SECRET_KEY", "test-secret-key-for-tests-only-0123456789")
-    database.init_db()
-
-
-def demo_headers():
-    token = client.post("/demo-login").json()["access_token"]
-    return {"Authorization": "Bearer " + token}
-
-
-def test_demo_login_gives_sample_data():
-    rows = client.get("/transactions", headers=demo_headers()).json()
-    assert len(rows) == 18
+# (day of month, category, kind, amount) - made-up data
+MONTHLY = [
+    (1, "Salary", "income", 60000),
+    (2, "Rent", "expense", 15000),
+    (5, "Groceries", "expense", 7000),
+    (10, "Utilities", "expense", 2500),
+    (15, "Transport", "expense", 3000),
+    (20, "Dining", "expense", 4000),
+]
 
 
-def test_demo_data_is_reset_not_duplicated():
-    headers = demo_headers()
-    client.post("/transactions", headers=headers, json={
-        "date": "2026-01-01", "category": "Junk", "kind": "expense", "amount": 1,
-    })
-    rows = client.get("/transactions", headers=demo_headers()).json()
-    assert len(rows) == 18
-    assert database.count_users() == 1
+def sample_rows(today):
+    rows = []
+    for months_back in (2, 1, 0):
+        year, month = divmod(today.year * 12 + today.month - 1 - months_back, 12)
+        for day, category, kind, amount in MONTHLY:
+            if months_back == 0:
+                day = min(day, today.day)  # no future dates
+            rows.append((str(datetime.date(year, month + 1, day)), category, kind, amount))
+    return rows
 
 
-def test_demo_email_cannot_be_registered():
-    response = client.post("/register", json={"email": "demo@local", "password": "password123"})
-    assert response.status_code == 422
+def prepare_demo_user():
+    user = get_user_by_email(DEMO_EMAIL)
+    if user is None:
+        try:
+            create_user(DEMO_EMAIL, hash_password(secrets.token_urlsafe(32)))
+        except ValueError:
+            pass  # another request created it first
+        user = get_user_by_email(DEMO_EMAIL)
+    replace_transactions(user["id"], sample_rows(datetime.date.today()))
+    return user["id"]
