@@ -36,6 +36,7 @@ from app.security import (
     clear_failures,
 )
 from app.fraud import score_transaction
+from app.demo import prepare_demo_user
 from app.rag import load_chunks, search_chunks
 
 app = FastAPI(title="FinGuru")
@@ -179,6 +180,12 @@ def login(data: LoginData):
 
     clear_failures(data.email)
     return {"access_token": create_access_token(user["id"]), "token_type": "bearer"}
+
+
+@app.post("/demo-login")
+def demo_login():
+    user_id = prepare_demo_user()
+    return {"access_token": create_access_token(user_id), "token_type": "bearer"}
 
 
 @app.get("/me")

@@ -17,6 +17,24 @@ function SignIn({ onLoggedIn }) {
     setError("");
   }
 
+  async function handleDemo() {
+    setError("");
+    setBusy(true);
+    try {
+      const response = await fetch(API_URL + "/demo-login", { method: "POST" });
+      if (!response.ok) {
+        setError("The demo is not available right now.");
+        return;
+      }
+      const data = await response.json();
+      onLoggedIn(data.access_token, "Demo user");
+    } catch (err) {
+      setError("The server could not be reached.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function handleSubmit(event) {
     event.preventDefault();
     setError("");
@@ -118,6 +136,9 @@ function SignIn({ onLoggedIn }) {
             {busy ? "Please wait..." : mode === "signin" ? "Sign in" : "Create account"}
           </button>
         </form>
+        <button type="button" onClick={handleDemo} disabled={busy}>
+          Try the demo
+        </button>
         {busy && <p className="note">The free demo server can take up to a minute to wake up. Please wait.</p>}
         {error && <p className="error">{error}</p>}
 
