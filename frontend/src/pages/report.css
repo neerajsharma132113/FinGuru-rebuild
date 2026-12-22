@@ -1,0 +1,49 @@
+.report-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+}
+
+.report-stats div {
+  min-width: 140px;
+}
+
+.report-stats span {
+  display: block;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.report-stats strong {
+  font-size: 22px;
+}
+
+.report-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+
+@media print {
+  :root {
+    --bg: #fff;
+    --surface: #fff;
+    --surface-2: #fff;
+    --border: #ccc;
+    --text: #000;
+    --muted: #444;
+  }
+  body {
+    background: #fff;
+    color: #000;
+  }
+  .sidebar,
+  .report-actions,
+  .no-print {
+    display: none !important;
+  }
+  .layout {
+    display: block;
+  }
+}

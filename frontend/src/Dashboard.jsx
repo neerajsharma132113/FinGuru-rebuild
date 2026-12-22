@@ -87,6 +87,7 @@ function Dashboard({ token, userEmail, onLogout }) {
             {alertCount > 0 && <span className="nav-badge">{alertCount}</span>}
           </NavLink>
           <NavLink to="/goals" className="nav-link">Goals</NavLink>
+          <NavLink to="/report" className="nav-link">Report</NavLink>
           <NavLink to="/loans" className="nav-link">Loans</NavLink>
           <NavLink to="/simulate" className="nav-link">Simulate</NavLink>
           <NavLink to="/fraud" className="nav-link">Risk Analyzer</NavLink>

@@ -4,7 +4,7 @@ from app.config import CORS_ORIGINS, MAX_USERS
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field
-from fastapi import FastAPI, Query, Path, HTTPException, Depends
+from fastapi import FastAPI, Query, Path, HTTPException, Depends, Response
 from app.services.finance import (
     calculate_emi,
     calculate_schedule,
@@ -36,6 +36,7 @@ from app.database import (
 )
 from app.goals import goal_status
 from app.budgets import budget_status
+from app.report import build_report, month_csv
 from app.security import (
     hash_password,
     check_password,
@@ -330,6 +331,35 @@ def remove_goal(
     if not delete_goal(current_user["id"], goal_id):
         raise HTTPException(status_code=404, detail="Goal not found")
     return {"message": "Goal deleted"}
+
+
+MONTH_PATTERN = r"^\d{4}-(0[1-9]|1[0-2])$"
+
+
+@app.get("/report")
+def monthly_report(
+    month: str = Query(default=None, pattern=MONTH_PATTERN),
+    current_user: dict = Depends(get_current_user),
+):
+    month = month or datetime.date.today().strftime("%Y-%m")
+    report = build_report(list_transactions(current_user["id"]), month)
+    spent = month_spending(current_user["id"], month)
+    report["budgets"] = budget_status(list_budgets(current_user["id"]), spent)
+    return report
+
+
+@app.get("/report/csv")
+def monthly_report_csv(
+    month: str = Query(default=None, pattern=MONTH_PATTERN),
+    current_user: dict = Depends(get_current_user),
+):
+    month = month or datetime.date.today().strftime("%Y-%m")
+    body = month_csv(list_transactions(current_user["id"]), month)
+    return Response(
+        content=body,
+        media_type="text/csv",
+        headers={"Content-Disposition": 'attachment; filename="finguru-' + month + '.csv"'},
+    )
 
 
 @app.get("/summary")
