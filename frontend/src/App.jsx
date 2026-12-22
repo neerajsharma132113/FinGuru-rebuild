@@ -6,6 +6,7 @@ import SignIn from "./pages/SignIn";
 import Overview from "./pages/Overview";
 import Transactions from "./pages/Transactions";
 import Budgets from "./pages/Budgets";
+import Goals from "./pages/Goals";
 import Loans from "./pages/Loans";
 import Simulate from "./pages/Simulate";
 import Fraud from "./pages/Fraud";
@@ -35,6 +36,7 @@ function App() {
             <Route path="/overview" element={<Overview />} />
             <Route path="/transactions" element={<Transactions />} />
             <Route path="/budgets" element={<Budgets />} />
+            <Route path="/goals" element={<Goals />} />
             <Route path="/loans" element={<Loans />} />
             <Route path="/simulate" element={<Simulate />} />
             <Route path="/fraud" element={<Fraud />} />

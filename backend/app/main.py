@@ -29,7 +29,12 @@ from app.database import (
     list_budgets,
     delete_budget,
     month_spending,
+    add_goal,
+    list_goals,
+    deposit_to_goal,
+    delete_goal,
 )
+from app.goals import goal_status
 from app.budgets import budget_status
 from app.security import (
     hash_password,
@@ -69,6 +74,17 @@ class NewTransaction(BaseModel):
 class NewBudget(BaseModel):
     category: str = Field(min_length=1, max_length=50)
     limit: float = Field(gt=0, le=100000000)
+
+
+class NewGoal(BaseModel):
+    name: str = Field(min_length=1, max_length=50)
+    target: float = Field(gt=0, le=100000000)
+    saved: float = Field(default=0, ge=0, le=100000000)
+    deadline: datetime.date | None = None
+
+
+class Deposit(BaseModel):
+    amount: float = Field(gt=0, le=100000000)
 
 
 class NewUser(BaseModel):
@@ -272,6 +288,48 @@ def remove_budget(
     if not delete_budget(current_user["id"], category):
         raise HTTPException(status_code=404, detail="Budget not found")
     return {"message": "Budget deleted"}
+
+
+@app.get("/goals")
+def get_goals(current_user: dict = Depends(get_current_user)):
+    today = datetime.date.today()
+    return [goal_status(g, today) for g in list_goals(current_user["id"])]
+
+
+@app.post("/goals", status_code=201)
+def create_goal(goal: NewGoal, current_user: dict = Depends(get_current_user)):
+    try:
+        add_goal(
+            current_user["id"],
+            goal.name.strip(),
+            goal.target,
+            goal.saved,
+            str(goal.deadline) if goal.deadline else None,
+        )
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error))
+    return {"message": "Goal added"}
+
+
+@app.post("/goals/{goal_id}/deposit")
+def add_to_goal(
+    deposit: Deposit,
+    goal_id: int = Path(gt=0),
+    current_user: dict = Depends(get_current_user),
+):
+    if not deposit_to_goal(current_user["id"], goal_id, deposit.amount):
+        raise HTTPException(status_code=404, detail="Goal not found")
+    return {"message": "Money added"}
+
+
+@app.delete("/goals/{goal_id}")
+def remove_goal(
+    goal_id: int = Path(gt=0),
+    current_user: dict = Depends(get_current_user),
+):
+    if not delete_goal(current_user["id"], goal_id):
+        raise HTTPException(status_code=404, detail="Goal not found")
+    return {"message": "Goal deleted"}
 
 
 @app.get("/summary")

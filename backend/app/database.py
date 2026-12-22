@@ -240,3 +240,103 @@ def month_spending(user_id, month):
     ).fetchall()
     conn.close()
     return {r["category"]: r["total"] / 100 for r in rows}
+
+
+
+MAX_GOALS = 10
+
+
+def init_goals_table():
+    conn = get_connection()
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS goals (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            name TEXT NOT NULL,
+            target_paise INTEGER NOT NULL,
+            saved_paise INTEGER NOT NULL DEFAULT 0,
+            deadline TEXT
+        )
+        """
+    )
+    conn.commit()
+    conn.close()
+
+
+def add_goal(user_id, name, target, saved, deadline):
+    if target <= 0 or saved < 0:
+        raise ValueError("Invalid amounts")
+    init_goals_table()
+    conn = get_connection()
+    total = conn.execute(
+        "SELECT COUNT(*) AS total FROM goals WHERE user_id = ?", (user_id,)
+    ).fetchone()["total"]
+    if total >= MAX_GOALS:
+        conn.close()
+        raise ValueError("Too many goals")
+    conn.execute(
+        "INSERT INTO goals (user_id, name, target_paise, saved_paise, deadline) VALUES (?, ?, ?, ?, ?)",
+        (user_id, name, round(target * 100), round(saved * 100), deadline),
+    )
+    conn.commit()
+    conn.close()
+
+
+def list_goals(user_id):
+    init_goals_table()
+    conn = get_connection()
+    rows = conn.execute(
+        "SELECT id, name, target_paise, saved_paise, deadline FROM goals WHERE user_id = ? ORDER BY id",
+        (user_id,),
+    ).fetchall()
+    conn.close()
+    return [
+        {
+            "id": r["id"],
+            "name": r["name"],
+            "target": r["target_paise"] / 100,
+            "saved": r["saved_paise"] / 100,
+            "deadline": r["deadline"],
+        }
+        for r in rows
+    ]
+
+
+def deposit_to_goal(user_id, goal_id, amount):
+    if amount <= 0:
+        raise ValueError("Amount must be greater than 0")
+    init_goals_table()
+    conn = get_connection()
+    cursor = conn.execute(
+        "UPDATE goals SET saved_paise = saved_paise + ? WHERE id = ? AND user_id = ?",
+        (round(amount * 100), goal_id, user_id),
+    )
+    conn.commit()
+    updated = cursor.rowcount > 0
+    conn.close()
+    return updated
+
+
+def delete_goal(user_id, goal_id):
+    init_goals_table()
+    conn = get_connection()
+    cursor = conn.execute(
+        "DELETE FROM goals WHERE id = ? AND user_id = ?", (goal_id, user_id)
+    )
+    conn.commit()
+    deleted = cursor.rowcount > 0
+    conn.close()
+    return deleted
+
+
+def replace_goals(user_id, goals):
+    init_goals_table()
+    conn = get_connection()
+    conn.execute("DELETE FROM goals WHERE user_id = ?", (user_id,))
+    conn.executemany(
+        "INSERT INTO goals (user_id, name, target_paise, saved_paise, deadline) VALUES (?, ?, ?, ?, ?)",
+        [(user_id, n, round(t * 100), round(s * 100), d) for n, t, s, d in goals],
+    )
+    conn.commit()
+    conn.close()
