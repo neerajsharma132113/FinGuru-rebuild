@@ -1,7 +1,7 @@
 import datetime
 import secrets
 
-from app.database import create_user, get_user_by_email, replace_transactions, replace_budgets
+from app.database import create_user, get_user_by_email, replace_transactions, replace_budgets, replace_goals
 from app.security import hash_password
 
 # No dot after "@", so /register rejects it and nobody can claim this account
@@ -20,6 +20,14 @@ MONTHLY = [
 
 # (category, monthly limit) - made-up budgets
 DEMO_BUDGETS = [("Groceries", 7500), ("Dining", 3500), ("Rent", 16000)]
+
+
+def demo_goals(today):
+    # (name, target, saved, deadline) - made-up goals
+    return [
+        ("Emergency fund", 100000, 35000, str(today + datetime.timedelta(days=240))),
+        ("New laptop", 50000, 12000, str(today + datetime.timedelta(days=150))),
+    ]
 
 
 def sample_rows(today):
@@ -43,4 +51,5 @@ def prepare_demo_user():
         user = get_user_by_email(DEMO_EMAIL)
     replace_transactions(user["id"], sample_rows(datetime.date.today()))
     replace_budgets(user["id"], DEMO_BUDGETS)
+    replace_goals(user["id"], demo_goals(datetime.date.today()))
     return user["id"]
