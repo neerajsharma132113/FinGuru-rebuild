@@ -5,6 +5,7 @@ import { API_URL } from "./config";
 function Dashboard({ token, userEmail, onLogout }) {
   const [transactions, setTransactions] = useState([]);
   const [summary, setSummary] = useState([]);
+  const [budgets, setBudgets] = useState([]);
   const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [slow, setSlow] = useState(false);
@@ -37,10 +38,24 @@ function Dashboard({ token, userEmail, onLogout }) {
     setSummary(await response.json());
   }
 
+  async function loadBudgets() {
+    const response = await fetch(API_URL + "/budgets", {
+      headers: { Authorization: "Bearer " + token },
+    });
+    if (response.status === 401) {
+      onLogout();
+      return;
+    }
+    if (!response.ok) {
+      throw new Error("budgets failed");
+    }
+    setBudgets(await response.json());
+  }
+
   async function reload() {
     setLoadError("");
     try {
-      await Promise.all([loadTransactions(), loadSummary()]);
+      await Promise.all([loadTransactions(), loadSummary(), loadBudgets()]);
     } catch (err) {
       setLoadError("Could not load your data. The free demo server may still be waking up.");
     }
@@ -57,6 +72,7 @@ function Dashboard({ token, userEmail, onLogout }) {
     return () => clearTimeout(timer);
   }, []);
 
+  const alertCount = budgets.filter((b) => b.status !== "ok").length;
   const latest = summary.length > 0 ? summary[summary.length - 1] : null;
 
   return (
@@ -66,6 +82,10 @@ function Dashboard({ token, userEmail, onLogout }) {
         <nav className="nav">
           <NavLink to="/overview" className="nav-link">Overview</NavLink>
           <NavLink to="/transactions" className="nav-link">Transactions</NavLink>
+          <NavLink to="/budgets" className="nav-link">
+            Budgets
+            {alertCount > 0 && <span className="nav-badge">{alertCount}</span>}
+          </NavLink>
           <NavLink to="/loans" className="nav-link">Loans</NavLink>
           <NavLink to="/simulate" className="nav-link">Simulate</NavLink>
           <NavLink to="/fraud" className="nav-link">Risk Analyzer</NavLink>
@@ -86,6 +106,7 @@ function Dashboard({ token, userEmail, onLogout }) {
             onLogout,
             transactions,
             summary,
+            budgets,
             latest,
             loaded,
             loadError,
