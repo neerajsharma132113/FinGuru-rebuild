@@ -151,3 +151,92 @@ def replace_transactions(user_id, rows):
     )
     conn.commit()
     conn.close()
+
+
+MAX_BUDGETS = 20
+
+
+def init_budgets_table():
+    conn = get_connection()
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS budgets (
+            user_id INTEGER NOT NULL,
+            category TEXT NOT NULL COLLATE NOCASE,
+            limit_paise INTEGER NOT NULL,
+            PRIMARY KEY (user_id, category)
+        )
+        """
+    )
+    conn.commit()
+    conn.close()
+
+
+def set_budget(user_id, category, limit):
+    if limit <= 0:
+        raise ValueError("Limit must be greater than 0")
+    init_budgets_table()
+    conn = get_connection()
+    exists = conn.execute(
+        "SELECT 1 FROM budgets WHERE user_id = ? AND category = ?", (user_id, category)
+    ).fetchone()
+    total = conn.execute(
+        "SELECT COUNT(*) AS total FROM budgets WHERE user_id = ?", (user_id,)
+    ).fetchone()["total"]
+    if not exists and total >= MAX_BUDGETS:
+        conn.close()
+        raise ValueError("Too many budgets")
+    conn.execute(
+        "INSERT INTO budgets (user_id, category, limit_paise) VALUES (?, ?, ?) "
+        "ON CONFLICT(user_id, category) DO UPDATE SET limit_paise = excluded.limit_paise",
+        (user_id, category, round(limit * 100)),
+    )
+    conn.commit()
+    conn.close()
+
+
+def list_budgets(user_id):
+    init_budgets_table()
+    conn = get_connection()
+    rows = conn.execute(
+        "SELECT category, limit_paise FROM budgets WHERE user_id = ? ORDER BY category",
+        (user_id,),
+    ).fetchall()
+    conn.close()
+    return [{"category": r["category"], "limit": r["limit_paise"] / 100} for r in rows]
+
+
+def delete_budget(user_id, category):
+    init_budgets_table()
+    conn = get_connection()
+    cursor = conn.execute(
+        "DELETE FROM budgets WHERE user_id = ? AND category = ?", (user_id, category)
+    )
+    conn.commit()
+    deleted = cursor.rowcount > 0
+    conn.close()
+    return deleted
+
+
+def replace_budgets(user_id, budgets):
+    init_budgets_table()
+    conn = get_connection()
+    conn.execute("DELETE FROM budgets WHERE user_id = ?", (user_id,))
+    conn.executemany(
+        "INSERT INTO budgets (user_id, category, limit_paise) VALUES (?, ?, ?)",
+        [(user_id, category, round(limit * 100)) for category, limit in budgets],
+    )
+    conn.commit()
+    conn.close()
+
+
+def month_spending(user_id, month):
+    """Expenses per category for one month ('YYYY-MM'), keyed by lowercase category."""
+    conn = get_connection()
+    rows = conn.execute(
+        "SELECT LOWER(category) AS category, SUM(amount_paise) AS total FROM transactions "
+        "WHERE user_id = ? AND kind = 'expense' AND date LIKE ? GROUP BY LOWER(category)",
+        (user_id, month + "-%"),
+    ).fetchall()
+    conn.close()
+    return {r["category"]: r["total"] / 100 for r in rows}

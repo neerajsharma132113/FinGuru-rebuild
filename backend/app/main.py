@@ -25,7 +25,12 @@ from app.database import (
     delete_transaction,
     update_transaction,
     count_users,
+    set_budget,
+    list_budgets,
+    delete_budget,
+    month_spending,
 )
+from app.budgets import budget_status
 from app.security import (
     hash_password,
     check_password,
@@ -59,6 +64,11 @@ class NewTransaction(BaseModel):
     category: str = Field(min_length=1, max_length=50)
     kind: Literal["income", "expense"]
     amount: float = Field(gt=0, le=100000000)
+
+
+class NewBudget(BaseModel):
+    category: str = Field(min_length=1, max_length=50)
+    limit: float = Field(gt=0, le=100000000)
 
 
 class NewUser(BaseModel):
@@ -237,6 +247,32 @@ def edit_transaction(
     if not updated:
         raise HTTPException(status_code=404, detail="Transaction not found")
     return {"message": "Transaction updated"}
+
+@app.get("/budgets")
+def get_budgets(current_user: dict = Depends(get_current_user)):
+    month = datetime.date.today().strftime("%Y-%m")
+    spent = month_spending(current_user["id"], month)
+    return budget_status(list_budgets(current_user["id"]), spent)
+
+
+@app.put("/budgets")
+def save_budget(budget: NewBudget, current_user: dict = Depends(get_current_user)):
+    try:
+        set_budget(current_user["id"], budget.category.strip(), budget.limit)
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error))
+    return {"message": "Budget saved"}
+
+
+@app.delete("/budgets/{category}")
+def remove_budget(
+    category: str = Path(min_length=1, max_length=50),
+    current_user: dict = Depends(get_current_user),
+):
+    if not delete_budget(current_user["id"], category):
+        raise HTTPException(status_code=404, detail="Budget not found")
+    return {"message": "Budget deleted"}
+
 
 @app.get("/summary")
 def summary(current_user: dict = Depends(get_current_user)):
