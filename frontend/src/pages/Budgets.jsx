@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useOutletContext } from "react-router-dom";
 import { formatMoney } from "../format";
-import { API_URL } from "../config";
+import { API_URL, NETWORK_ERROR } from "../config";
 import "./budgets.css";
 
 function noteFor(b) {
@@ -21,6 +21,22 @@ function Budgets() {
   const [error, setError] = useState("");
 
   async function handleSubmit(event) {
+    try {
+      await submitForm(event);
+    } catch (err) {
+      setError(NETWORK_ERROR);
+    }
+  }
+
+  async function handleDelete(name) {
+    try {
+      await deleteBudget(name);
+    } catch (err) {
+      setError(NETWORK_ERROR);
+    }
+  }
+
+  async function submitForm(event) {
     event.preventDefault();
     setError("");
 
@@ -46,7 +62,7 @@ function Budgets() {
     reload();
   }
 
-  async function handleDelete(name) {
+  async function deleteBudget(name) {
     if (!window.confirm("Delete the budget for " + name + "?")) {
       return;
     }

@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useOutletContext } from "react-router-dom";
 import { formatMoney } from "../format";
-import { API_URL } from "../config";
+import { API_URL, NETWORK_ERROR } from "../config";
 import "./budgets.css";
 
 function noteFor(g) {
@@ -43,7 +43,7 @@ function Goals() {
         setGoals(await response.json());
       }
     } catch (err) {
-      setError("Could not load your goals. The free demo server may still be waking up.");
+      setError(NETWORK_ERROR);
     }
     setLoaded(true);
   }
@@ -53,6 +53,15 @@ function Goals() {
   }, []);
 
   async function send(url, method, body) {
+    try {
+      return await sendRaw(url, method, body);
+    } catch (err) {
+      setError(NETWORK_ERROR);
+      return false;
+    }
+  }
+
+  async function sendRaw(url, method, body) {
     setError("");
     const response = await fetch(API_URL + url, {
       method: method,

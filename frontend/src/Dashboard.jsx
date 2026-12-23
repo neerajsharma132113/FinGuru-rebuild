@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { NavLink, Outlet } from "react-router-dom";
 import { API_URL } from "./config";
+import ThemeToggle from "./ThemeToggle";
 
 function Dashboard({ token, userEmail, onLogout }) {
   const [transactions, setTransactions] = useState([]);
@@ -95,6 +96,7 @@ function Dashboard({ token, userEmail, onLogout }) {
         </nav>
         <div className="sidebar-bottom">
           <span className="user-chip">{userEmail}</span>
+          <ThemeToggle />
           <button className="ghost" onClick={onLogout}>
             Logout
           </button>

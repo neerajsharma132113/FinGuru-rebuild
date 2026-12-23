@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useOutletContext } from "react-router-dom";
 import { formatMoney } from "../format";
 
-import { API_URL } from "../config"
+import { API_URL, NETWORK_ERROR } from "../config";
 
 function Transactions() {
   const { token, onLogout, transactions, loaded, reload } = useOutletContext();
@@ -32,6 +32,22 @@ function Transactions() {
   }
 
   async function handleSubmit(event) {
+    try {
+      await submitForm(event);
+    } catch (err) {
+      setError(NETWORK_ERROR);
+    }
+  }
+
+  async function handleDelete(id, label) {
+    try {
+      await deleteRow(id, label);
+    } catch (err) {
+      setError(NETWORK_ERROR);
+    }
+  }
+
+  async function submitForm(event) {
     event.preventDefault();
     setError("");
 
@@ -65,7 +81,7 @@ function Transactions() {
     reload();
   }
 
-  async function handleDelete(id, label) {
+  async function deleteRow(id, label) {
     const sure = window.confirm("Delete this transaction (" + label + ")? This cannot be undone.");
     if (!sure) {
       return;

@@ -1,0 +1,77 @@
+/* Light theme: only the colour variables change */
+:root[data-theme="light"] {
+  --bg: #f6f5f1;
+  --surface: #ffffff;
+  --surface-2: #efede6;
+  --border: #dedacf;
+  --border-strong: #c6c1b3;
+  --text: #1c1f26;
+  --muted: #5a6170;
+  --faint: #7b8190;
+  --accent: #8f6a1c;
+  --accent-ink: #ffffff;
+  --green: #1d8458;
+  --red: #c2433b;
+  --orange: #b0651a;
+  --blue: #3b6ea8;
+  color-scheme: light;
+}
+
+/* Phones and small tablets */
+@media (max-width: 860px) {
+  .sidebar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: var(--bg);
+  }
+
+  .nav {
+    order: 3;
+    width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 4px;
+    padding-bottom: 4px;
+    scrollbar-width: none;
+  }
+
+  .nav::-webkit-scrollbar {
+    display: none;
+  }
+
+  .nav-link {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    border-left: 0;
+    border-bottom: 2px solid transparent;
+    border-radius: 0;
+  }
+
+  .nav-link.active {
+    border-left-color: transparent;
+    border-bottom-color: var(--accent);
+  }
+
+  .user-chip {
+    max-width: 120px;
+  }
+
+  /* 16px stops iPhones from zooming into inputs */
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+
+  input,
+  select,
+  button {
+    min-height: 40px;
+  }
+
+  button.small,
+  button.danger {
+    min-height: 34px;
+  }
+}
