@@ -19,7 +19,13 @@
 
 /* Phones and small tablets */
 @media (max-width: 860px) {
+  /* minmax(0, 1fr) lets the column shrink to the screen; plain 1fr grows to fit the menu */
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .sidebar {
+    min-width: 0;
     position: sticky;
     top: 0;
     z-index: 20;
