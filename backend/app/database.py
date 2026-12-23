@@ -1,32 +1,99 @@
+import os
 import sqlite3
 
 from app.config import DB_FILE
 
+try:
+    import psycopg
+    from psycopg.rows import dict_row
+    INTEGRITY_ERRORS = (sqlite3.IntegrityError, psycopg.IntegrityError)
+except ImportError:  # SQLite-only setups do not need psycopg
+    psycopg = None
+    INTEGRITY_ERRORS = (sqlite3.IntegrityError,)
+
+# Tables that were already created for this database (so we do not repeat it on every request)
+_initialized = set()
+
+
+def use_postgres():
+    # Set DATABASE_URL to use PostgreSQL. Without it the app uses the SQLite file.
+    return bool(os.getenv("DATABASE_URL"))
+
+
+def _target():
+    return os.getenv("DATABASE_URL") or DB_FILE
+
+
+class _PostgresConnection:
+    """Small wrapper so the rest of the code can keep using '?' placeholders."""
+
+    def __init__(self, conn):
+        self._conn = conn
+
+    def execute(self, sql, params=()):
+        return self._conn.execute(sql.replace("?", "%s"), params)
+
+    def executemany(self, sql, rows):
+        cursor = self._conn.cursor()
+        cursor.executemany(sql.replace("?", "%s"), rows)
+        return cursor
+
+    def commit(self):
+        self._conn.commit()
+
+    def close(self):
+        self._conn.close()
+
 
 def get_connection():
+    if use_postgres():
+        if psycopg is None:
+            raise RuntimeError("DATABASE_URL is set but psycopg is not installed")
+        conn = psycopg.connect(
+            os.environ["DATABASE_URL"],
+            row_factory=dict_row,  # lets us read columns by name
+            connect_timeout=15,
+            prepare_threshold=None,
+        )
+        return _PostgresConnection(conn)
     conn = sqlite3.connect(DB_FILE)
     conn.row_factory = sqlite3.Row  # lets us read columns by name
     return conn
 
 
+def _id_column():
+    return "BIGSERIAL PRIMARY KEY" if use_postgres() else "INTEGER PRIMARY KEY AUTOINCREMENT"
+
+
+def _big_int():
+    return "BIGINT" if use_postgres() else "INTEGER"
+
+
+def _once(name, create):
+    key = (_target(), name)
+    if key not in _initialized:
+        create()
+        _initialized.add(key)
+
+
 def init_db():
     conn = get_connection()
     conn.execute(
-        """
+        f"""
             CREATE TABLE IF NOT EXISTS transactions (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            id {_id_column()},
             user_id INTEGER NOT NULL,
             date TEXT NOT NULL,
             category TEXT NOT NULL,
             kind TEXT NOT NULL,
-            amount_paise INTEGER NOT NULL
+            amount_paise {_big_int()} NOT NULL
         )
         """
     )
     conn.execute(
-        """
+        f"""
         CREATE TABLE IF NOT EXISTS users (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            id {_id_column()},
             email TEXT NOT NULL UNIQUE,
             password_hash TEXT NOT NULL
         )
@@ -34,6 +101,8 @@ def init_db():
     )
     conn.commit()
     conn.close()
+    init_budgets_table()
+    init_goals_table()
 
 
 def add_transaction(user_id, date, category, kind, amount):
@@ -77,7 +146,7 @@ def create_user(email, password_hash):
             (email.lower(), password_hash),
         )
         conn.commit()
-    except sqlite3.IntegrityError:
+    except INTEGRITY_ERRORS:
         raise ValueError("Email already registered")
     finally:
         conn.close()
@@ -156,20 +225,40 @@ def replace_transactions(user_id, rows):
 MAX_BUDGETS = 20
 
 
-def init_budgets_table():
+def _create_budgets_table():
     conn = get_connection()
-    conn.execute(
-        """
-        CREATE TABLE IF NOT EXISTS budgets (
-            user_id INTEGER NOT NULL,
-            category TEXT NOT NULL COLLATE NOCASE,
-            limit_paise INTEGER NOT NULL,
-            PRIMARY KEY (user_id, category)
+    if use_postgres():
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS budgets (
+                user_id INTEGER NOT NULL,
+                category TEXT NOT NULL,
+                limit_paise BIGINT NOT NULL
+            )
+            """
         )
-        """
-    )
+        # One budget per category, ignoring upper/lower case
+        conn.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS budgets_user_category "
+            "ON budgets (user_id, LOWER(category))"
+        )
+    else:
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS budgets (
+                user_id INTEGER NOT NULL,
+                category TEXT NOT NULL COLLATE NOCASE,
+                limit_paise INTEGER NOT NULL,
+                PRIMARY KEY (user_id, category)
+            )
+            """
+        )
     conn.commit()
     conn.close()
+
+
+def init_budgets_table():
+    _once("budgets", _create_budgets_table)
 
 
 def set_budget(user_id, category, limit):
@@ -177,22 +266,26 @@ def set_budget(user_id, category, limit):
         raise ValueError("Limit must be greater than 0")
     init_budgets_table()
     conn = get_connection()
-    exists = conn.execute(
-        "SELECT 1 FROM budgets WHERE user_id = ? AND category = ?", (user_id, category)
-    ).fetchone()
-    total = conn.execute(
-        "SELECT COUNT(*) AS total FROM budgets WHERE user_id = ?", (user_id,)
-    ).fetchone()["total"]
-    if not exists and total >= MAX_BUDGETS:
+    try:
+        cursor = conn.execute(
+            "UPDATE budgets SET limit_paise = ? WHERE user_id = ? AND LOWER(category) = LOWER(?)",
+            (round(limit * 100), user_id, category),
+        )
+        if cursor.rowcount == 0:
+            total = conn.execute(
+                "SELECT COUNT(*) AS total FROM budgets WHERE user_id = ?", (user_id,)
+            ).fetchone()["total"]
+            if total >= MAX_BUDGETS:
+                raise ValueError("Too many budgets")
+            conn.execute(
+                "INSERT INTO budgets (user_id, category, limit_paise) VALUES (?, ?, ?)",
+                (user_id, category, round(limit * 100)),
+            )
+        conn.commit()
+    except INTEGRITY_ERRORS:
+        raise ValueError("Please try again")
+    finally:
         conn.close()
-        raise ValueError("Too many budgets")
-    conn.execute(
-        "INSERT INTO budgets (user_id, category, limit_paise) VALUES (?, ?, ?) "
-        "ON CONFLICT(user_id, category) DO UPDATE SET limit_paise = excluded.limit_paise",
-        (user_id, category, round(limit * 100)),
-    )
-    conn.commit()
-    conn.close()
 
 
 def list_budgets(user_id):
@@ -210,7 +303,7 @@ def delete_budget(user_id, category):
     init_budgets_table()
     conn = get_connection()
     cursor = conn.execute(
-        "DELETE FROM budgets WHERE user_id = ? AND category = ?", (user_id, category)
+        "DELETE FROM budgets WHERE user_id = ? AND LOWER(category) = LOWER(?)", (user_id, category)
     )
     conn.commit()
     deleted = cursor.rowcount > 0
@@ -234,7 +327,7 @@ def month_spending(user_id, month):
     """Expenses per category for one month ('YYYY-MM'), keyed by lowercase category."""
     conn = get_connection()
     rows = conn.execute(
-        "SELECT LOWER(category) AS category, SUM(amount_paise) AS total FROM transactions "
+        "SELECT LOWER(category) AS category, CAST(SUM(amount_paise) AS BIGINT) AS total FROM transactions "
         "WHERE user_id = ? AND kind = 'expense' AND date LIKE ? GROUP BY LOWER(category)",
         (user_id, month + "-%"),
     ).fetchall()
@@ -246,22 +339,26 @@ def month_spending(user_id, month):
 MAX_GOALS = 10
 
 
-def init_goals_table():
+def _create_goals_table():
     conn = get_connection()
     conn.execute(
-        """
+        f"""
         CREATE TABLE IF NOT EXISTS goals (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            id {_id_column()},
             user_id INTEGER NOT NULL,
             name TEXT NOT NULL,
-            target_paise INTEGER NOT NULL,
-            saved_paise INTEGER NOT NULL DEFAULT 0,
+            target_paise {_big_int()} NOT NULL,
+            saved_paise {_big_int()} NOT NULL DEFAULT 0,
             deadline TEXT
         )
         """
     )
     conn.commit()
     conn.close()
+
+
+def init_goals_table():
+    _once("goals", _create_goals_table)
 
 
 def add_goal(user_id, name, target, saved, deadline):
