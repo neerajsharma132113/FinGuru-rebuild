@@ -33,7 +33,10 @@ from app.database import (
     list_goals,
     deposit_to_goal,
     delete_goal,
+    count_transactions,
+    add_transactions_bulk,
 )
+from app.importer import parse_statement, mark_duplicates
 from app.goals import goal_status
 from app.budgets import budget_status
 from app.report import build_report, month_csv
@@ -63,6 +66,7 @@ init_db()
 
 MAX_MONEY = 100000000
 MAX_RATE = 100
+MAX_TRANSACTIONS = 5000  # per user, keeps the free database small
 
 
 class NewTransaction(BaseModel):
@@ -70,6 +74,14 @@ class NewTransaction(BaseModel):
     category: str = Field(min_length=1, max_length=50)
     kind: Literal["income", "expense"]
     amount: float = Field(gt=0, le=100000000)
+
+
+class StatementUpload(BaseModel):
+    csv_text: str = Field(min_length=1, max_length=500000)
+
+
+class BulkTransactions(BaseModel):
+    rows: list[NewTransaction] = Field(min_length=1, max_length=500)
 
 
 class NewBudget(BaseModel):
@@ -264,6 +276,26 @@ def edit_transaction(
     if not updated:
         raise HTTPException(status_code=404, detail="Transaction not found")
     return {"message": "Transaction updated"}
+
+@app.post("/import/preview")
+def import_preview(upload: StatementUpload, current_user: dict = Depends(get_current_user)):
+    result = parse_statement(upload.csv_text)
+    result["rows"] = mark_duplicates(result["rows"], list_transactions(current_user["id"]))
+    return result
+
+
+@app.post("/transactions/bulk", status_code=201)
+def import_transactions(body: BulkTransactions, current_user: dict = Depends(get_current_user)):
+    if any(not r.category.strip() for r in body.rows):
+        raise HTTPException(status_code=400, detail="Every row needs a category")
+    if count_transactions(current_user["id"]) + len(body.rows) > MAX_TRANSACTIONS:
+        raise HTTPException(status_code=400, detail="Too many transactions saved already")
+    add_transactions_bulk(
+        current_user["id"],
+        [(str(r.date), r.category.strip(), r.kind, r.amount) for r in body.rows],
+    )
+    return {"imported": len(body.rows)}
+
 
 @app.get("/budgets")
 def get_budgets(current_user: dict = Depends(get_current_user)):

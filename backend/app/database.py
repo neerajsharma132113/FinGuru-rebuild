@@ -437,3 +437,22 @@ def replace_goals(user_id, goals):
     )
     conn.commit()
     conn.close()
+
+def count_transactions(user_id):
+    conn = get_connection()
+    row = conn.execute(
+        "SELECT COUNT(*) AS total FROM transactions WHERE user_id = ?", (user_id,)
+    ).fetchone()
+    conn.close()
+    return row["total"]
+
+
+def add_transactions_bulk(user_id, rows):
+    """rows: [(date, category, kind, amount)]. All rows are saved together or not at all."""
+    conn = get_connection()
+    conn.executemany(
+        "INSERT INTO transactions (user_id, date, category, kind, amount_paise) VALUES (?, ?, ?, ?, ?)",
+        [(user_id, date, category, kind, round(amount * 100)) for date, category, kind, amount in rows],
+    )
+    conn.commit()
+    conn.close()
