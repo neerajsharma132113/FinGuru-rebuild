@@ -1,0 +1,32 @@
+.table-wrap {
+  overflow-x: auto;
+}
+
+.table-wrap table {
+  min-width: 560px;
+}
+
+.table-wrap input[type="text"] {
+  min-width: 120px;
+  width: 100%;
+}
+
+.import-note {
+  margin: 8px 0 0;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.row-dup td {
+  opacity: 0.55;
+}
+
+.tag-dup {
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  color: var(--muted);
+  font-size: 12px;
+}
