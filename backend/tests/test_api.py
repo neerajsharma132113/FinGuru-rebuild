@@ -351,9 +351,15 @@ def test_ask_finds_source():
 
 def test_ask_refuses_out_of_scope():
     headers = make_headers()
-    response = client.get("/ask", params={"question": "Which mutual fund should I buy?"}, headers=headers)
+    response = client.get("/ask", params={"question": "What is the best pizza in Mumbai?"}, headers=headers)
     assert response.json()["found"] is False
     assert response.json()["sources"] == []
+
+
+def test_ask_fund_question_points_to_the_fund_note():
+    headers = make_headers()
+    response = client.get("/ask", params={"question": "Which mutual fund should I buy?"}, headers=headers)
+    assert response.json()["sources"][0]["source"] == "mutual-funds-and-sip.md"
 
 
 def test_ask_too_short():

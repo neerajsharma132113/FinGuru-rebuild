@@ -428,6 +428,7 @@ def fraud_score(
 # ---------- Knowledge notes (retrieval only) ----------
 
 knowledge_chunks = load_chunks()  # loaded once, when the app starts
+search_chunks("warm up", knowledge_chunks)  # builds the search index now, not on the first question
 
 
 @app.get("/ask")

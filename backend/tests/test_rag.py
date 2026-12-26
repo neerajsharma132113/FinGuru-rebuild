@@ -78,3 +78,48 @@ def test_coverage_allows_full_match():
 
 def test_default_coverage_does_not_filter():
     assert len(search_chunks("fund", SAMPLE_CHUNKS)) >= 1
+
+
+def test_stemming_joins_word_forms():
+    from app.rag import stem
+    assert stem("loans") == stem("loan")
+    assert stem("savings") == stem("saving")
+    assert stem("invested") == stem("investing")
+
+
+def test_typo_still_finds_the_note():
+    results = search_chunks("emergancy fund", SAMPLE_CHUNKS)
+    assert results[0]["source"] == "a.md"
+
+
+def test_everyday_wording_is_expanded():
+    results = search_chunks("money for a rainy day", SAMPLE_CHUNKS)
+    assert results[0]["source"] == "a.md"
+
+
+def test_index_is_built_once_per_chunk_list():
+    from app.rag import get_index
+    assert get_index(SAMPLE_CHUNKS) is get_index(list(SAMPLE_CHUNKS))
+
+
+def test_real_notes_answer_basic_questions():
+    chunks = load_chunks()
+    questions = {
+        "What is an emergency fund?": "emergency-fund.md",
+        "What is a SIP?": "mutual-funds-and-sip.md",
+        "What is the avalanche method?": "debt-repayment.md",
+        "Can someone ask for my OTP?": "upi-and-fraud-safety.md",
+    }
+    for question, source in questions.items():
+        results = search_chunks(question, chunks, min_coverage=0.5)
+        assert results[0]["source"] == source, question
+
+
+def test_every_note_has_a_title_and_a_source_line():
+    chunks = load_chunks()
+    first = {}
+    for chunk in chunks:
+        first.setdefault(chunk["source"], chunk["text"])
+    assert len(first) >= 15
+    for source, text in first.items():
+        assert text.startswith("# "), source
