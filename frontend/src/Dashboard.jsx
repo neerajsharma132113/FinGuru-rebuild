@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { NavLink, Outlet } from "react-router-dom";
 import { API_URL } from "./config";
 import ThemeToggle from "./ThemeToggle";
+import Logo from "./Logo";
 
 function Dashboard({ token, userEmail, onLogout }) {
   const [transactions, setTransactions] = useState([]);
@@ -79,7 +80,9 @@ function Dashboard({ token, userEmail, onLogout }) {
   return (
     <div className="layout">
       <aside className="sidebar">
-        <h1 className="brand">FinGuru</h1>
+        <h1 className="brand">
+          <Logo />
+        </h1>
         <nav className="nav">
           <NavLink to="/overview" className="nav-link">Overview</NavLink>
           <NavLink to="/transactions" className="nav-link">Transactions</NavLink>

@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import Logo from "../Logo";
 
 const FEATURES = [
   {
@@ -27,7 +28,9 @@ function Landing() {
   return (
     <div className="land">
       <header className="land-header">
-        <Link to="/" className="brand">FinGuru</Link>
+        <Link to="/" className="brand" aria-label="FinGuru home">
+          <Logo />
+        </Link>
       </header>
 
       <main className="land-main">

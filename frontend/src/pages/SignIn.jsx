@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { API_URL } from "../config";
+import Logo from "../Logo";
 
 function SignIn({ onLoggedIn }) {
   const location = useLocation();
@@ -93,7 +94,9 @@ function SignIn({ onLoggedIn }) {
   return (
     <div className="login-wrap">
       <div className="card login-card">
-        <Link to="/" className="brand">FinGuru</Link>
+        <Link to="/" className="brand" aria-label="FinGuru home">
+          <Logo tagline={false} />
+        </Link>
         <p className="subtitle">
           {mode === "signin" ? "Sign in to your account" : "Create your account"}
         </p>
