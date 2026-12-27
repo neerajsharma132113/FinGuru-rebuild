@@ -1,0 +1,44 @@
+# Runs the whole app on your computer:   docker compose up --build
+# Then open http://localhost:8080  (API docs: http://localhost:8000/docs)
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: finguru
+      POSTGRES_PASSWORD: finguru   # for local use only
+      POSTGRES_DB: finguru
+    volumes:
+      - finguru-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U finguru -d finguru"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment:
+      DATABASE_URL: postgresql://finguru:finguru@db:5432/finguru
+      SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in a .env file, see .env.example}
+      CORS_ORIGINS: http://localhost:8080
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+
+  web:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      args:
+        VITE_API_URL: http://localhost:8000
+    depends_on:
+      - api
+    ports:
+      - "8080:80"
+
+volumes:
+  finguru-data:

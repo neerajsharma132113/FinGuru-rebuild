@@ -66,3 +66,23 @@ jobs:
       - name: Build
         working-directory: frontend
         run: npm run build
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build and start everything
+        env:
+          SECRET_KEY: ci-only-test-key-0123456789abcdef0123456789abcdef
+        run: docker compose up -d --build --wait
+
+      - name: Check the API and the website
+        run: |
+          curl -fsS http://localhost:8000/health
+          curl -fsS http://localhost:8080/ > /dev/null
+          curl -fsS -X POST http://localhost:8000/demo-login > /dev/null
+
+      - name: Show logs if something failed
+        if: failure()
+        run: docker compose logs

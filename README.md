@@ -12,22 +12,29 @@ It uses synthetic data only. Nothing here is financial advice.
 
 It runs on Render's free plan, so:
 
-- the first request after a quiet period can take about a minute while the server wakes up
-- data lives in a temporary SQLite file and is erased whenever the server restarts or redeploys
+- the first request after a quiet period can take about a minute while the server wakes up (the site pings the API as soon as it opens to start that early)
+- click **Try the demo** on the sign-in page to look around without signing up. The demo account is shared, and its sample data is reset every time someone clicks the button
+- the app can use PostgreSQL (`DATABASE_URL`). Without it, it falls back to a temporary SQLite file that is erased whenever the server restarts or redeploys
 - signups are capped (`MAX_USERS`), so use a made-up email and made-up data only
 
 ## What it does
 
-- **Accounts:** landing page, create account, sign in (Argon2 password hashing, JWT)
+- **Accounts:** landing page, create account, sign in (Argon2 password hashing, JWT), and a one-click demo account with sample data
 - **Transactions:** add, edit and delete income and expenses, private to each user
 - **Overview:** latest-month income, expenses, savings and savings rate, a compact monthly chart, recent transactions
+- **Budgets:** a monthly limit per category, a progress bar, a warning at 80% and an alert badge in the menu when a budget is nearly used or exceeded
+- **Goals:** savings goals with a target and an optional deadline, add money over time, and the monthly amount needed to finish on time
+- **Report:** a monthly summary (income, expenses, savings rate, top categories, budgets) with a CSV download and print / save as PDF
+- **Import:** upload a bank statement CSV, check a preview with suggested categories (keyword rules, not ML), skip rows that are already saved, then import
 - **Loans:** EMI calculator, repayment schedule, affordability, and a "what if I take this loan" scenario
 - **Digital Twin:** what-if scenarios (income change, new loan) with before/after comparison
 - **Next Best Action:** readable rules (HELP, WARN, SAVE, NO ACTION), each result includes the reason and the numbers behind it
 - **Health check:** a workflow that summarizes the latest month, the savings trend and the next action. Built twice: as a plain function and as a LangGraph graph; a test checks both give identical results
 - **Risk Analyzer:** a model trained on synthetic data scores a transaction and lists the main factors. It flags for review and never blocks anything
-- **Ask (retrieval chat):** answers only from three short notes written for this project, shows the source passages, and says "not found" instead of guessing. There is no LLM in this app
+- **Ask (retrieval chat):** answers only from fifteen short notes written for this project, shows the source passages, and says "not found" instead of guessing. There is no LLM in this app
+- **Light and dark theme, and a mobile layout**
 - **MCP server:** three read-only tools (EMI calculator, next action, loan comparison) that wrap the same tested functions
+- **Docker:** `docker compose up --build` starts the website, the API and PostgreSQL (see below)
 
 ### Screenshots
 
@@ -39,13 +46,13 @@ It runs on Render's free plan, so:
 
 ![Ask](docs/screenshots/ask.png)
 
-*Screenshots use a demo account with made-up data.*
+*Screenshots use a demo account with made-up data. They were taken before Budgets, Goals, Report and Import were added.*
 
 ## Architecture
 
 ```
 React (Vite) --HTTP+JWT--> FastAPI --> service functions (finance.py, fraud.py, rag.py, workflow.py)
-                                   --> SQLite (users, transactions)
+                                   --> SQLite or PostgreSQL (users, transactions, budgets, goals)
 MCP server (stdio) -----------------> the same service functions (no database access)
 ```
 
@@ -57,7 +64,8 @@ Rules I followed: all arithmetic lives in plain, tested Python functions; the AP
 
 - **API:** a web service. The build command installs `backend/requirements.txt`, then generates the synthetic data and trains the Risk Analyzer model on the server, so the model file is never committed. The start command runs uvicorn from the `backend` folder.
 - **Frontend:** a static site built with Vite. `VITE_API_URL` is baked in at build time, and a rewrite rule (`/*` to `/index.html`) makes page refreshes work.
-- **Settings on the server:** `SECRET_KEY`, `CORS_ORIGINS`, `MAX_USERS` and `PYTHON_VERSION` are set in the Render dashboard, never in the repository.
+- **Settings on the server:** `SECRET_KEY`, `CORS_ORIGINS`, `MAX_USERS`, `PYTHON_VERSION` and optionally `DATABASE_URL` (a PostgreSQL address, for example from Neon's free plan) are set in the Render dashboard, never in the repository.
+- Render builds the app itself. The Dockerfiles in this repository are for running everything locally and for the CI check.
 - Every push to `main` redeploys both services, which also erases the demo data.
 
 ## Security
@@ -68,6 +76,8 @@ Rules I followed: all arithmetic lives in plain, tested Python functions; the AP
 - Input limits on every endpoint, and again inside the service functions, so MCP and the graph are protected too
 - CORS allows only the origins listed in `CORS_ORIGINS`
 - Hostile-input tests: SQL injection text, oversized fields, forged and unsigned tokens, `inf`/`nan`/huge numbers. Writing them found 9 real failures (crashes and unbounded values), which were then fixed
+- Import limits: at most 500 rows per upload, a 500,000 character file limit, and 5,000 saved transactions per user. CSV downloads neutralize cell text that starts with `=`, `+`, `-` or `@`, so a spreadsheet cannot run it as a formula
+- The demo account cannot be claimed: its email is not accepted by the signup form, and its password is random and never shown
 - The MCP tools are read-only and never touch the database
 
 ## Risk Analyzer model results (synthetic data)
@@ -89,22 +99,22 @@ How to read this:
 - Isolation Forest was told the true fraud rate (`contamination=0.02`), which would be unknown in real life.
 - The tuned row comes from a separate run that trains on a smaller training set (a validation set was held out), so its 0.5-threshold precision is 0.308 and not 0.293.
 
-## Retrieval results (3 short notes)
+## Retrieval results (15 short notes)
 
-TF-IDF keyword search, evaluated on questions I wrote (18 tuning, 8 held-out):
+Search is hybrid TF-IDF: word matching with simple stemming and a few everyday synonyms, plus character matching so a typo like "intrest" still works. The notes are split into 34 chunks. Evaluated on 81 questions I wrote: 45 "dev" questions used while tuning and 36 "test" questions I wrote before tuning and did not use for it. Run `python eval_retrieval.py` in `backend` to reproduce this.
 
-| Setup | Answered correctly | Correctly returned nothing |
-|---|---|---|
-| Score cut-off only (tuning set) | 13/14 | 0/4 |
-| Plus coverage guard 0.5 (tuning set) | 11/14 | 4/4 |
-| Coverage guard 0.5 (held-out set) | 4/5 | 3/3 |
+| Search | Dev top-1 | Test top-1 | Test top-3 | Out-of-scope questions correctly empty |
+|---|---|---|---|---|
+| First version (plain TF-IDF) | 34/41 | 19/31 (61%) | 21/31 | 9/9 |
+| Current | 40/41 | 26/31 (84%) | 28/31 | 9/9 |
 
 How to read this:
 
-- Out-of-scope questions ("which mutual fund should I buy?") matched on a single shared word. The coverage guard fixes that, at the cost of 2 more missed real questions.
-- The question sets are tiny and written by me, so treat these as rough signals.
-- Keyword search cannot match paraphrases. Embeddings would help but were not built.
-- The three notes are written for this project and do not cover regulations, tax or investments.
+- I wrote the notes and both question sets, so the test set is not fully independent. Treat the numbers as a rough signal, not as a benchmark.
+- The 5 test questions it still misses are mostly paraphrases, for example "How can I see where my money is going?". Embeddings would help but were not built.
+- This is retrieval only. There is no vector database, no embeddings and no LLM. The index is built in memory when the app starts (about 20 ms).
+- "Which mutual fund should I buy?" now returns the fund note, which says the app cannot recommend a fund. It is not treated as out of scope any more.
+- The notes are general education. They do not cover tax, regulations or current interest rates.
 
 ## Run locally (Windows PowerShell)
 
@@ -124,6 +134,7 @@ Settings in `backend/.env`:
 |---|---|
 | `SECRET_KEY` | Long random value used to sign tokens (required) |
 | `DB_FILE` | SQLite file name (default `finguru.db`) |
+| `DATABASE_URL` | Optional. A PostgreSQL address. If it is set, the app uses PostgreSQL instead of the SQLite file |
 | `CORS_ORIGINS` | Comma-separated list of allowed frontend addresses |
 | `MAX_USERS` | Maximum number of accounts (default 200); further signups are refused |
 
@@ -166,6 +177,20 @@ python try_client.py
 
 `requirements.txt` lists what the API needs to run. `requirements-dev.txt` adds tests, LangGraph and the MCP server.
 
+## Run with Docker
+
+This starts the website, the API and a PostgreSQL database with one command. You need Docker Desktop.
+
+```powershell
+copy .env.example .env
+# open .env and set SECRET_KEY to a long random value
+docker compose up --build
+```
+
+Then open http://localhost:8080 (API docs: http://localhost:8000/docs). The first build takes a few minutes because it also trains the Risk Analyzer model. Your data is kept in a Docker volume; `docker compose down -v` deletes it.
+
+The database password in `docker-compose.yml` is for local use only. Never reuse it anywhere real.
+
 ## Run tests
 
 ```powershell
@@ -173,18 +198,31 @@ cd backend
 python -m pytest -q
 ```
 
+By default the tests use SQLite. To run the same tests on PostgreSQL, point `TEST_DATABASE_URL` at an empty database whose name contains "test" (the tests wipe it):
+
+```powershell
+$env:TEST_DATABASE_URL = "postgresql://user:password@localhost:5432/finguru_test"
+python -m pytest -q
+```
+
+The CI workflow runs both. Your real `DATABASE_URL` is ignored while tests run.
+
 ## Known limitations
 
 - Anyone can create an account (up to `MAX_USERS`), and there is no email verification or per-IP signup limit
 - Login rate limiting is in memory: it resets on restart and is per email only (no IP limit)
 - The access token lives in memory, so refreshing the page logs you out; tokens cannot be revoked
-- SQLite with no migrations: on Render's free plan the data is erased on every restart or redeploy
+- No migration tool: tables are created at startup with `CREATE TABLE IF NOT EXISTS`, so changing an existing table needs a manual step
+- Without `DATABASE_URL` the app uses SQLite, and on Render's free plan that data is erased on every restart or redeploy
+- Neon's free database sleeps when idle, so the first request after a quiet period is slower
 - The Risk Analyzer model is trained on synthetic data and has not been tested on real transactions
 - Next Best Action thresholds (40% EMI share, 3-month emergency fund) are assumptions, not professional advice
 - The Ask chat answers each question on its own (no memory of earlier messages)
+- Import suggests categories with keyword rules written for common Indian merchants. It does not learn, and it will miss unfamiliar names
+- Budgets and the report use the server's date for "this month"
 
 ## Planned, not built
 
 - An LLM-written answer in the chat (skipped on purpose to keep the app deterministic)
-- Embedding-based retrieval, loading states in the UI
-- Docker, end-to-end tests
+- Embedding-based retrieval (for example with pgvector)
+- A migration tool such as Alembic, end-to-end tests, email verification
