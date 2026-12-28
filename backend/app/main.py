@@ -37,6 +37,7 @@ from app.database import (
     add_transactions_bulk,
 )
 from app.importer import parse_statement, mark_duplicates
+from app import llm
 from app.goals import goal_status
 from app.budgets import budget_status
 from app.report import build_report, month_csv
@@ -431,22 +432,65 @@ knowledge_chunks = load_chunks()  # loaded once, when the app starts
 search_chunks("warm up", knowledge_chunks)  # builds the search index now, not on the first question
 
 
+NOT_IN_NOTES = "I could not find this in the FinGuru knowledge notes, so I won't guess."
+
+AI_MESSAGES = {
+    "used": "Written by an AI model using only the passages below. Check the passages before relying on it (general education, not personal advice):",
+    "unavailable": "The AI answer is not available right now, so here are the passages from the notes (general education, not personal advice):",
+    "limit": "The AI answer limit has been reached for now, so here are the passages from the notes (general education, not personal advice):",
+}
+
+
+@app.get("/ask/options")
+def ask_options(current_user: dict = Depends(get_current_user)):
+    return {"ai_available": llm.is_enabled()}
+
+
 @app.get("/ask")
 def ask(
     question: str = Query(min_length=3, max_length=300),
+    ai: bool = Query(default=False),
     current_user: dict = Depends(get_current_user),
 ):
     results = search_chunks(question, knowledge_chunks, top_k=3, min_score=0.1, min_coverage=0.5)
 
     if len(results) == 0:
+        # The AI is never asked about questions the notes cannot answer
         return {
             "found": False,
-            "message": "I could not find this in the FinGuru knowledge notes, so I won't guess.",
+            "message": NOT_IN_NOTES,
+            "answer": None,
+            "answered_by": None,
+            "ai_status": "off",
             "sources": [],
         }
 
-    return {
+    response = {
         "found": True,
         "message": "Passages from the knowledge notes (general education, not personal advice):",
+        "answer": None,
+        "answered_by": "notes",
+        "ai_status": "off",
         "sources": results,
     }
+    if not ai:
+        return response
+
+    if not llm.is_enabled():
+        status = "unavailable"
+    elif not llm.reserve(current_user["id"]):
+        status = "limit"
+    else:
+        outcome = llm.answer_from_notes(question, results)
+        if outcome == llm.NOT_FOUND:
+            return {**response, "found": False, "message": NOT_IN_NOTES, "ai_status": "used", "sources": []}
+        if outcome is None:
+            status = "unavailable"
+        else:
+            status = "used"
+            response["answer"] = outcome
+            response["answered_by"] = "ai"
+
+    response["ai_status"] = status
+    response["message"] = AI_MESSAGES[status]
+    return response

@@ -14,6 +14,10 @@ def database_backend(monkeypatch):
     DATABASE_URL (your real database) is always ignored while tests run.
     """
     database._initialized.clear()
+    for name in ("LLM_BASE_URL", "LLM_API_KEY", "LLM_MODEL"):
+        monkeypatch.delenv(name, raising=False)
+    from app import llm
+    llm.reset_limits()
     if not TEST_URL:
         monkeypatch.delenv("DATABASE_URL", raising=False)
         yield
