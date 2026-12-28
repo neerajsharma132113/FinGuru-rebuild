@@ -31,7 +31,7 @@ It runs on Render's free plan, so:
 - **Next Best Action:** readable rules (HELP, WARN, SAVE, NO ACTION), each result includes the reason and the numbers behind it
 - **Health check:** a workflow that summarizes the latest month, the savings trend and the next action. Built twice: as a plain function and as a LangGraph graph; a test checks both give identical results
 - **Risk Analyzer:** a model trained on synthetic data scores a transaction and lists the main factors. It flags for review and never blocks anything
-- **Ask (retrieval chat):** answers only from fifteen short notes written for this project, shows the source passages, and says "not found" instead of guessing. There is no LLM in this app
+- **Ask (retrieval chat):** answers only from fifteen short notes written for this project, shows the source passages, and says "not found" instead of guessing. An optional AI-written answer is available when the server has an AI provider set up (off by default, see below)
 - **Light and dark theme, and a mobile layout**
 - **MCP server:** three read-only tools (EMI calculator, next action, loan comparison) that wrap the same tested functions
 - **Docker:** `docker compose up --build` starts the website, the API and PostgreSQL (see below)
@@ -112,7 +112,7 @@ How to read this:
 
 - I wrote the notes and both question sets, so the test set is not fully independent. Treat the numbers as a rough signal, not as a benchmark.
 - The 5 test questions it still misses are mostly paraphrases, for example "How can I see where my money is going?". Embeddings would help but were not built.
-- This is retrieval only. There is no vector database, no embeddings and no LLM. The index is built in memory when the app starts (about 20 ms).
+- The numbers above measure retrieval only. There is no vector database and no embeddings. The index is built in memory when the app starts (about 20 ms). The optional AI answer sits on top of this retrieval and has no accuracy numbers, because I could not evaluate it without a paid or personal AI key.
 - "Which mutual fund should I buy?" now returns the fund note, which says the app cannot recommend a fund. It is not treated as out of scope any more.
 - The notes are general education. They do not cover tax, regulations or current interest rates.
 
@@ -135,6 +135,8 @@ Settings in `backend/.env`:
 | `SECRET_KEY` | Long random value used to sign tokens (required) |
 | `DB_FILE` | SQLite file name (default `finguru.db`) |
 | `DATABASE_URL` | Optional. A PostgreSQL address. If it is set, the app uses PostgreSQL instead of the SQLite file |
+| `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` | Optional. All three turn on AI-written answers on the Ask page (see below) |
+| `LLM_DAILY_LIMIT`, `LLM_USER_HOURLY_LIMIT`, `LLM_MAX_TOKENS` | Optional. AI answers per day for everyone (default 200), per person per hour (default 10), and the reply size (default 800) |
 | `CORS_ORIGINS` | Comma-separated list of allowed frontend addresses |
 | `MAX_USERS` | Maximum number of accounts (default 200); further signups are refused |
 
@@ -176,6 +178,22 @@ python try_client.py
 ```
 
 `requirements.txt` lists what the API needs to run. `requirements-dev.txt` adds tests, LangGraph and the MCP server.
+
+## Optional: AI-written answers
+
+By default the Ask page only shows the matching passages. If you set `LLM_BASE_URL`, `LLM_API_KEY` and `LLM_MODEL` on the server, a tick box appears: **Write the answer with AI**. Any OpenAI-compatible provider works, for example Google's Gemini API at `https://generativelanguage.googleapis.com/v1beta/openai` (copy a current model name from the provider's own documentation).
+
+How it is kept safe:
+
+- It is off unless the server is set up **and** the person ticks the box for that question.
+- The search runs first. If the notes have nothing relevant, the AI is never called, so out-of-scope questions still get "not found".
+- Only the question and the 1 to 3 matching passages are sent. No transactions, accounts or emails.
+- The model is told to use only those passages, to answer `NOT_FOUND` otherwise, and to treat the question as untrusted text. The answer shows the passages next to it, with their numbers.
+- If the provider fails, times out or a limit is reached, the page falls back to the plain passages.
+- Limits: 200 AI answers a day for everyone and 10 an hour per person (both adjustable). They are counted in memory, so they reset when the server restarts.
+- The key stays in the server settings and is never sent to the browser or written to the logs.
+
+**Privacy:** the question leaves your server. Free tiers of some providers use submitted text to improve their products, and some do not allow it for users in certain regions or for apps used by under-18s. Read your provider's current terms before turning this on for a public site. The Ask page tells people not to type personal details.
 
 ## Run with Docker
 
@@ -223,6 +241,5 @@ The CI workflow runs both. Your real `DATABASE_URL` is ignored while tests run.
 
 ## Planned, not built
 
-- An LLM-written answer in the chat (skipped on purpose to keep the app deterministic)
 - Embedding-based retrieval (for example with pgvector)
 - A migration tool such as Alembic, end-to-end tests, email verification
